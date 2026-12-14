@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Luz exterior · Grupo 5</title>
+<meta name="description" content="Monitorización IoT de la luminosidad exterior con una LDR y Arduino MKR WAN 1310 (LoRaWAN, TTN).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bor:#6C151E; --verde:#0F3D3A; --crema:#F5DABF; --crema2:#FBF0E5;
+    --bg:#FBF7F2; --card:#FFFFFF; --text:#1E2321; --muted:#6B716E; --line:#E8E1D8;
+    --ok:#1E7A4E; --bad:#B3261E; --radius:16px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0F1413; --card:#171E1C; --text:#EDE8E1; --muted:#9AA39F; --line:#26302D;
+      --crema2:#2A211C; --ok:#4CC38A; --bad:#FF8A80;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0F1413; --card:#171E1C; --text:#EDE8E1; --muted:#9AA39F; --line:#26302D;
+    --crema2:#2A211C; --ok:#4CC38A; --bad:#FF8A80;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:"Outfit",system-ui,sans-serif;font-weight:400;line-height:1.5}
+  .wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+  header{padding:28px 0 18px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
+  h1{margin:0;font-weight:600;font-size:clamp(26px,4vw,38px);letter-spacing:-.02em;color:var(--bor)}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) h1{color:var(--crema)}}
+  :root[data-theme="dark"] h1{color:var(--crema)}
+  .sub{color:var(--muted);font-size:15px;margin-top:2px}
+  .estado-conexion{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:14px}
+  .punto{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+  .online .punto{background:var(--ok);box-shadow:0 0 0 0 rgba(30,122,78,.6);animation:latido 2s infinite}
+  .offline .punto{background:var(--bad)}
+  @keyframes latido{0%{box-shadow:0 0 0 0 rgba(30,122,78,.5)}70%{box-shadow:0 0 0 8px rgba(30,122,78,0)}100%{box-shadow:0 0 0 0 rgba(30,122,78,0)}}
+
+  .escena{position:relative;width:100%;height:clamp(230px,38vw,410px);border-radius:22px;overflow:hidden;border:1px solid var(--line);background:#0b1330}
+  .escena svg{display:block;width:100%;height:100%}
+  .rotulo{position:absolute;left:24px;bottom:20px;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.35)}
+  .rotulo .lux{font-size:clamp(38px,7vw,72px);font-weight:600;letter-spacing:-.03em;line-height:1}
+  .rotulo .lux small{font-size:.38em;font-weight:400;margin-left:6px;opacity:.9}
+  .rotulo .desc{font-size:clamp(14px,2vw,17px);opacity:.95;margin-top:4px}
+  .chip{position:absolute;right:18px;top:16px;background:rgba(255,255,255,.18);backdrop-filter:blur(6px);color:#fff;padding:6px 12px;border-radius:999px;font-size:14px;font-weight:500}
+
+  .tarjetas{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:18px 0}
+  @media (max-width:820px){.tarjetas{grid-template-columns:repeat(2,1fr)}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px}
+  .card .t{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .card .v{font-size:28px;font-weight:600;margin-top:4px;letter-spacing:-.02em}
+  .card .v small{font-size:15px;font-weight:400;color:var(--muted);margin-left:4px}
+  .card .n{font-size:13px;color:var(--muted);margin-top:2px}
+  .pila{display:flex;align-items:center;gap:10px;margin-top:8px}
+  .pila .cuerpo{flex:1;height:14px;border:2px solid var(--verde);border-radius:4px;position:relative;padding:1px}
+  .pila .cuerpo::after{content:"";position:absolute;right:-6px;top:3px;width:3px;height:6px;background:var(--verde);border-radius:0 2px 2px 0}
+  .pila .nivel{height:100%;border-radius:2px;background:var(--verde);transition:width .8s ease}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .pila .cuerpo{border-color:var(--crema)} :root:not([data-theme="light"]) .pila .cuerpo::after,:root:not([data-theme="light"]) .pila .nivel{background:var(--crema)}}
+
+  .bloque{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:18px}
+  .bloque h2{margin:0;font-size:19px;font-weight:600}
+  .cab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px}
+  select{font:inherit;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+  .grafica{position:relative;height:340px}
+  @media (max-width:600px){.grafica{height:280px}}
+  .leyenda{font-size:13px;color:var(--muted);margin-top:6px}
+
+  .tabla{width:100%;border-collapse:collapse;font-size:14px}
+  .tabla th{text-align:left;font-weight:500;color:var(--crema);background:var(--verde);padding:9px 10px}
+  .tabla th:first-child{border-radius:10px 0 0 0}.tabla th:last-child{border-radius:0 10px 0 0}
+  .tabla td{padding:8px 10px;border-bottom:1px solid var(--line)}
+  .tabla tr:nth-child(even) td{background:var(--crema2)}
+  .scroll{overflow-x:auto}
+  .mono{font-family:"JetBrains Mono",monospace;font-size:13px}
+  .aviso{display:none;margin:12px 0;padding:12px 14px;border-radius:12px;background:#FDECEA;color:#7A1C14;font-size:14px}
+  footer{color:var(--muted);font-size:13px;padding:10px 0 40px;text-align:center}
+
+  /* animaciones de la escena */
+  @media (prefers-reduced-motion: no-preference){
+    .estrella{animation:brillo 3s ease-in-out infinite}
+    .nube{animation:deriva 60s linear infinite}
+    .nube.n2{animation-duration:85s;animation-delay:-30s}
+    .nube.n3{animation-duration:110s;animation-delay:-70s}
+    .halo{animation:pulso 4s ease-in-out infinite;transform-origin:center;transform-box:fill-box}
+  }
+  @keyframes brillo{0%,100%{opacity:1}50%{opacity:.25}}
+  @keyframes deriva{from{transform:translateX(-260px)}to{transform:translateX(1060px)}}
+  @keyframes pulso{0%,100%{transform:scale(1);opacity:.55}50%{transform:scale(1.12);opacity:.3}}
+  .transicion{transition:opacity 1.2s ease, transform 1.5s ease}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Luz exterior en Pamplona</h1>
+      <div class="sub">LDR NORPS-12 · Arduino MKR WAN 1310 · LoRaWAN (TTN) · Grupo 5</div>
+    </div>
+    <div id="conexion" class="estado-conexion"><span class="punto"></span><span id="conexionTxt">Cargando…</span></div>
+  </header>
+
+  <div id="aviso" class="aviso"></div>
+
+  <!-- Escena animada -->
+  <div class="escena">
+    <svg viewBox="0 0 800 300" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Escena que representa la luminosidad actual">
+      <defs>
+        <linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1">
+          <stop id="cieloA" offset="0%" stop-color="#0b1330"/>
+          <stop id="cieloB" offset="100%" stop-color="#1c2a55"/>
+        </linearGradient>
+        <radialGradient id="solG"><stop offset="0%" stop-color="#FFF6C9"/><stop offset="60%" stop-color="#FFD25A"/><stop offset="100%" stop-color="#FFB13B"/></radialGradient>
+        <mask id="lunaM"><rect width="800" height="300" fill="#fff"/><circle cx="482" cy="52" r="24" fill="#000"/></mask>
+      </defs>
+      <rect width="800" height="300" fill="url(#cielo)"/>
+      <g id="estrellas" class="transicion"></g>
+      <g id="luna" class="transicion"><circle cx="470" cy="60" r="26" fill="#F3EED8" mask="url(#lunaM)"/></g>
+      <g id="sol" class="transicion">
+        <circle class="halo" cx="0" cy="0" r="62" fill="#FFE59A" opacity=".5"/>
+        <circle cx="0" cy="0" r="34" fill="url(#solG)"/>
+      </g>
+      <g id="nubes" class="transicion">
+        <g class="nube"><g transform="translate(0,58)" fill="#fff" opacity=".92"><ellipse cx="60" cy="30" rx="60" ry="22"/><ellipse cx="100" cy="18" rx="40" ry="26"/><ellipse cx="140" cy="32" rx="50" ry="18"/></g></g>
+        <g class="nube n2"><g transform="translate(0,110)" fill="#fff" opacity=".8"><ellipse cx="50" cy="20" rx="50" ry="16"/><ellipse cx="85" cy="10" rx="34" ry="20"/><ellipse cx="120" cy="22" rx="42" ry="14"/></g></g>
+        <g class="nube n3"><g transform="translate(0,30)" fill="#fff" opacity=".7"><ellipse cx="40" cy="20" rx="44" ry="14"/><ellipse cx="72" cy="10" rx="30" ry="18"/></g></g>
+      </g>
+      <path id="monte1" d="M0 230 Q150 170 320 215 T640 200 T800 210 V300 H0Z" fill="#2E6B4F"/>
+      <path id="monte2" d="M0 260 Q200 215 420 250 T800 240 V300 H0Z" fill="#1F523C"/>
+      <!-- casa -->
+      <g transform="translate(540,206)">
+        <rect x="0" y="22" width="64" height="44" fill="#E9D8C2"/>
+        <path d="M-6 24 L32 -4 L70 24Z" fill="#6C151E"/>
+        <rect id="ventana" x="10" y="34" width="16" height="16" fill="#3A4A5A"/>
+        <rect x="38" y="40" width="14" height="26" fill="#5A3A2A"/>
+      </g>
+      <rect id="oscuridad" width="800" height="300" fill="#050815" opacity="0" class="transicion" pointer-events="none"/>
+    </svg>
+    <div class="chip" id="chipEstado">—</div>
+    <div class="rotulo">
+      <div class="lux"><span id="luxGrande">—</span><small>lux</small></div>
+      <div class="desc" id="descLuz">Esperando datos</div>
+    </div>
+  </div>
+
+  <!-- Tarjetas -->
+  <div class="tarjetas">
+    <div class="card"><div class="t">Luminosidad</div><div class="v"><span id="cLux">—</span><small>lux</small></div><div class="n" id="cLuxN">—</div></div>
+    <div class="card"><div class="t">Estado</div><div class="v" id="cEstado">—</div><div class="n" id="cEstadoN">Día &gt; 50 lux · noche &lt; 20 lux</div></div>
+    <div class="card"><div class="t">Batería</div><div class="v"><span id="cBat">—</span><small>V</small></div>
+      <div class="pila"><div class="cuerpo"><div class="nivel" id="nivelBat" style="width:0%"></div></div><span class="n" id="cBatP">—</span></div></div>
+    <div class="card"><div class="t">Último dato</div><div class="v" id="cHora">—</div><div class="n" id="cHoraN">—</div></div>
+  </div>
+
+  <!-- Gráfica diaria -->
+  <div class="bloque">
+    <div class="cab">
+      <h2>Evolución diaria</h2>
+      <label class="n">Día: <select id="selDia"></select></label>
+    </div>
+    <div class="grafica"><canvas id="grafica"></canvas></div>
+    <div class="leyenda">Luminosidad en escala logarítmica (eje izquierdo) y tensión de la batería (eje derecho). Los puntos grandes marcan los eventos de amanecer y anochecer detectados.</div>
+  </div>
+
+  <!-- Resumen por día -->
+  <div class="bloque">
+    <div class="cab"><h2>Resumen por día</h2></div>
+    <div class="scroll">
+      <table class="tabla">
+        <thead><tr><th>Día</th><th>Amanecer</th><th>Anochecer</th><th>Luz máx.</th><th>Recibidos</th><th>Tasa de recepción</th><th>Tiempo de aire</th></tr></thead>
+        <tbody id="tablaResumen"><tr><td colspan="7">—</td></tr></tbody>
+      </table>
+    </div>
+    <div class="leyenda">La tasa de recepción compara los paquetes recibidos con los enviados (deducidos del contador f_cnt). El tiempo de aire diario no debe superar el 0,48 % del día (415 s) ni los 30 s de la política de uso justo de TTN.</div>
+  </div>
+
+  <footer>Proyecto IoT · Sistemas electrónicos e instrumentación · UPNA · Grupo 5: Miguel Lerga, Daniel Múgica y Hegoi Legarra<br>Datos actualizados automáticamente cada minuto.</footer>
+</div>
+
+<script>
+// ======================= CONFIGURACIÓN =======================
+// URL de la aplicación web de Apps Script (la misma del webhook de TTN)
+const API_URL = "https://script.google.com/macros/s/AKfycbyJM-62bi0e3-rvlh2v1O4phcnMUfs6E-6KtT5MZ8IDIj-rrQQH8nObo4vLpS2g2XXr/exec";
+const PERIODO_MIN = 5;                 // periodo de envío del sistema
+const MIN_SIN_DATOS = 3 * PERIODO_MIN; // a partir de aquí se considera sin conexión
+const DEMO = new URLSearchParams(location.search).has("demo");   // ?demo para probar sin datos reales
+
+// ======================= UTILIDADES =======================
+const $ = id => document.getElementById(id);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const fmt = (x, d = 0) => Number(x).toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
+function mezcla(c1, c2, f) {
+  const a = c1.match(/\w\w/g).map(h => parseInt(h, 16)), b = c2.match(/\w\w/g).map(h => parseInt(h, 16));
+  return "#" + a.map((v, i) => Math.round(v + (b[i] - v) * f).toString(16).padStart(2, "0")).join("");
+}
+function colorEscala(stops, f) {  // stops: [[pos, "#rrggbb"], ...]
+  for (let i = 1; i < stops.length; i++) {
+    if (f <= stops[i][0]) {
+      const [p0, c0] = stops[i - 1], [p1, c1] = stops[i];
+      return mezcla(c0.slice(1), c1.slice(1), (f - p0) / (p1 - p0));
+    }
+  }
+  return stops[stops.length - 1][1];
+}
+// Estimación aproximada de la carga de una LiPo a partir de su tensión en reposo
+function porcentajeBateria(v) {
+  const t = [[3.30, 0], [3.60, 10], [3.70, 35], [3.80, 60], [3.90, 75], [4.00, 85], [4.10, 95], [4.20, 100]];
+  if (v <= t[0][0]) return 0;
+  for (let i = 1; i < t.length; i++) if (v <= t[i][0]) {
+    const [v0, p0] = t[i - 1], [v1, p1] = t[i];
+    return Math.round(p0 + (p1 - p0) * (v - v0) / (v1 - v0));
+  }
+  return 100;
+}
+function descripcionLuz(l) {
+  if (l < 1) return "Noche cerrada";
+  if (l < 20) return "Noche o crepúsculo";
+  if (l < 100) return "Amanecer o atardecer";
+  if (l < 1000) return "Día muy nublado";
+  if (l < 10000) return "Día nublado";
+  if (l < 25000) return "Día despejado";
+  return "Sol directo";
+}
+function fechaLarga(dia) {
+  const [y, m, d] = dia.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" });
+}
+
+// ======================= ESCENA =======================
+(function crearEstrellas() {
+  const g = $("estrellas");
+  for (let i = 0; i < 70; i++) {
+    const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    c.setAttribute("cx", Math.random() * 800);
+    c.setAttribute("cy", Math.random() * 190);
+    c.setAttribute("r", Math.random() * 1.4 + 0.4);
+    c.setAttribute("fill", "#fff");
+    c.setAttribute("class", "estrella");
+    c.style.animationDelay = (Math.random() * 3).toFixed(2) + "s";
+    g.appendChild(c);
+  }
+})();
+
+function actualizarEscena(lux) {
+  // f: luminosidad normalizada en escala logarítmica (1 lux -> 0, 50.000 lux -> 1)
+  const f = clamp(Math.log10(Math.max(lux, 1)) / Math.log10(50000), 0, 1);
+  const noche = clamp((0.38 - f) / 0.22, 0, 1);
+  $("cieloA").setAttribute("stop-color", colorEscala([[0, "#070B1F"], [0.28, "#1B2350"], [0.42, "#C46A5A"], [0.6, "#5FA8DC"], [1, "#3F92D6"]], f));
+  $("cieloB").setAttribute("stop-color", colorEscala([[0, "#121A3A"], [0.28, "#3A3566"], [0.42, "#F2A65A"], [0.6, "#A9D8F2"], [1, "#BFE4F7"]], f));
+  $("estrellas").style.opacity = noche;
+  $("luna").style.opacity = noche;
+  // el sol sube con la luz
+  const x = 120 + f * 300, y = 300 - f * 230;
+  $("sol").setAttribute("transform", `translate(${x},${y})`);
+  $("sol").style.opacity = clamp((f - 0.2) / 0.2, 0, 1);
+  // nubes: de día con poca luz (cielo cubierto)
+  let nub = 0;
+  if (lux >= 20 && lux < 1000) nub = 1; else if (lux >= 1000 && lux < 10000) nub = 0.6; else if (lux >= 10000 && lux < 25000) nub = 0.25;
+  $("nubes").style.opacity = nub;
+  $("oscuridad").setAttribute("opacity", (noche * 0.45).toFixed(2));
+  $("ventana").setAttribute("fill", noche > 0.4 ? "#FFD36B" : "#3A4A5A");
+  $("monte1").setAttribute("fill", mezcla("2E6B4F", "15302A", noche));
+  $("monte2").setAttribute("fill", mezcla("1F523C", "0E231C", noche));
+}
+
+// ======================= GRÁFICA =======================
+let grafica = null;
+function dibujarGrafica(datos) {
+  const puntosLux = datos.map(d => ({ x: horaDecimal(d.hora), y: Math.max(d.lux, 1) }));
+  const puntosBat = datos.map(d => ({ x: horaDecimal(d.hora), y: d.vbat }));
+  const radios = datos.map(d => d.evento ? 6 : 0);
+  const colEv = datos.map(d => d.evento === "AMANECER" ? "#E0A100" : "#0F3D3A");
+  const oscuro = matchMedia("(prefers-color-scheme: dark)").matches;
+  const cTexto = oscuro ? "#9AA39F" : "#6B716E", cRejilla = oscuro ? "#26302D" : "#EEE7DE";
+  const cfg = {
+    type: "line",
+    data: { datasets: [
+      { label: "Luminosidad (lux)", data: puntosLux, yAxisID: "y", borderColor: "#6C151E", backgroundColor: "rgba(108,21,30,.08)",
+        fill: true, borderWidth: 2, tension: .25, pointRadius: radios, pointBackgroundColor: colEv, pointBorderColor: "#fff", spanGaps: false },
+      { label: "Batería (V)", data: puntosBat, yAxisID: "y1", borderColor: "#0F3D3A", borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, tension: .2 }
+    ]},
+    options: {
+      responsive: true, maintainAspectRatio: false, parsing: false, animation: { duration: 400 },
+      interaction: { mode: "nearest", axis: "x", intersect: false },
+      scales: {
+        x: { type: "linear", min: 0, max: 24, ticks: { stepSize: 2, color: cTexto, callback: v => String(v).padStart(2, "0") + ":00" }, grid: { color: cRejilla } },
+        y: { type: "logarithmic", min: 1, max: 100000, ticks: { color: cTexto, callback: v => [1, 10, 100, 1000, 10000, 100000].includes(v) ? fmt(v) : "" },
+             title: { display: true, text: "Luminosidad (lux)", color: cTexto }, grid: { color: cRejilla } },
+        y1: { position: "right", min: 3.0, max: 4.4, ticks: { color: cTexto, callback: v => v.toFixed(1) + " V" }, grid: { drawOnChartArea: false },
+              title: { display: true, text: "Batería (V)", color: cTexto } }
+      },
+      plugins: {
+        legend: { labels: { color: cTexto, boxWidth: 18, boxHeight: 2 } },
+        tooltip: { callbacks: {
+          title: it => { const d = datos[it[0].dataIndex]; return d.hora + (d.evento ? " · " + d.evento : ""); },
+          label: it => it.dataset.yAxisID === "y" ? " " + fmt(datos[it.dataIndex].lux) + " lux" : " " + fmt(it.parsed.y, 2) + " V"
+        }}
+      }
+    }
+  };
+  if (grafica) grafica.destroy();
+  grafica = new Chart($("grafica"), cfg);
+}
+function horaDecimal(h) { const [hh, mm] = h.split(":").map(Number); return hh + mm / 60; }
+
+// ======================= PANEL =======================
+function pintar(r) {
+  const u = r.ultimo;
+  if (!u) { $("conexionTxt").textContent = "Sin datos todavía"; return; }
+
+  // escena y tarjetas
+  actualizarEscena(u.lux);
+  $("luxGrande").textContent = fmt(u.lux);
+  $("descLuz").textContent = descripcionLuz(u.lux);
+  $("chipEstado").textContent = u.estado === 1 ? "☀ Día" : "☾ Noche";
+  $("cLux").textContent = fmt(u.lux);
+  $("cLuxN").textContent = descripcionLuz(u.lux);
+  $("cEstado").textContent = u.estado === 1 ? "Día (1)" : "Noche (0)";
+  $("cBat").textContent = fmt(u.vbat, 2);
+  const p = porcentajeBateria(u.vbat);
+  $("nivelBat").style.width = p + "%";
+  $("cBatP").textContent = "≈ " + p + " %";
+  const fecha = new Date(u.t);
+  $("cHora").textContent = fecha.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  const minutos = Math.round((Date.now() - u.t) / 60000);
+  $("cHoraN").textContent = fecha.toLocaleDateString("es-ES", { day: "numeric", month: "short" }) + " · hace " + minutos + " min · RSSI " + u.rssi + " dBm";
+
+  // conexión
+  const online = minutos <= MIN_SIN_DATOS;
+  $("conexion").className = "estado-conexion " + (online ? "online" : "offline");
+  $("conexionTxt").textContent = online ? "En línea" : "Sin datos desde hace " + minutos + " min";
+
+  // selector de días
+  const sel = $("selDia");
+  const previo = sel.value;
+  sel.innerHTML = r.resumen.map(d => `<option value="${d.dia}">${fechaLarga(d.dia)}</option>`).join("");
+  sel.value = r.dia || previo;
+
+  // gráfica
+  dibujarGrafica(r.datos);
+
+  // tabla resumen
+  $("tablaResumen").innerHTML = r.resumen.slice().reverse().map(d => {
+    const enviados = d.recibidos + d.perdidos;
+    const tasa = enviados ? 100 * d.recibidos / enviados : 0;
+    const pct = 100 * d.airtime / 86400;
+    return `<tr><td>${fechaLarga(d.dia)}</td><td class="mono">${d.amanecer || "—"}</td><td class="mono">${d.anochecer || "—"}</td>
+      <td>${fmt(d.luxMax)} lux</td><td>${d.recibidos}</td><td>${fmt(tasa, 1)} %</td>
+      <td>${fmt(d.airtime, 1)} s <span class="n">(${fmt(pct, 3)} %)</span></td></tr>`;
+  }).join("");
+}
+
+// ======================= CARGA DE DATOS =======================
+async function cargar(dia) {
+  try {
+    const r = DEMO ? datosDemo(dia) : await (await fetch(API_URL + (dia ? "?dia=" + dia : ""), { cache: "no-store" })).json();
+    $("aviso").style.display = "none";
+    pintar(r);
+  } catch (e) {
+    $("aviso").style.display = "block";
+    $("aviso").textContent = "No se han podido cargar los datos (" + e.message + "). Se reintentará en un minuto.";
+    $("conexion").className = "estado-conexion offline";
+    $("conexionTxt").textContent = "Sin conexión con la hoja";
+  }
+}
+$("selDia").addEventListener("change", e => cargar(e.target.value));
+cargar();
+setInterval(() => cargar($("selDia").value || undefined), 60000);
+
+// ======================= MODO DEMO (?demo) =======================
+function datosDemo(diaPedido) {
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  const dias = [2, 1, 0].map(k => new Date(hoy.getTime() - k * 86400000));
+  const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const resumen = [], porDia = {};
+  dias.forEach((d0, k) => {
+    const filas = [];
+    const ahora = Date.now();
+    for (let m = 0; m < 1440; m += 5) {
+      const t = d0.getTime() + m * 60000;
+      if (t > ahora) break;
+      const h = m / 60, sol = Math.sin(Math.PI * (h - 8.4) / (17.9 - 8.4));
+      const nub = k === 1 ? 0.15 : 0.6;
+      let lux = sol > 0 ? 40000 * Math.pow(sol, 1.6) * nub + 30 : Math.max(0, 25 + 400 * sol);
+      lux = Math.round(lux * (0.9 + 0.2 * Math.random()));
+      filas.push({ t, hora: String(Math.floor(h)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"), lux,
+        estado: 0, vbat: +(4.05 - 0.04 * k - 0.00002 * m).toFixed(2), rssi: -80 - Math.round(Math.random() * 8), snr: 9, evento: "" });
+    }
+    let dia = false;
+    filas.forEach(f => {
+      if (!dia && f.lux > 50) { dia = true; f.evento = "AMANECER"; }
+      else if (dia && f.lux < 20) { dia = false; f.evento = "ANOCHECER"; }
+      f.estado = dia ? 1 : 0;
+    });
+    const r = { dia: iso(d0), recibidos: filas.length - 2, perdidos: 2, airtime: (filas.length - 2) * 0.061696,
+      luxMax: Math.max(...filas.map(f => f.lux)), amanecer: (filas.find(f => f.evento === "AMANECER") || {}).hora || "",
+      anochecer: (filas.find(f => f.evento === "ANOCHECER") || {}).hora || "" };
+    resumen.push(r); porDia[r.dia] = filas;
+  });
+  const dia = diaPedido && porDia[diaPedido] ? diaPedido : resumen[resumen.length - 1].dia;
+  const ultDia = porDia[resumen[resumen.length - 1].dia];
+  return { ultimo: ultDia[ultDia.length - 1], resumen, dia, datos: porDia[dia] };
+}
+</script>
+</body>
+</html>
