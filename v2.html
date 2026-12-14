@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Luz exterior · Grupo 5</title>
+<meta name="description" content="Monitorización IoT de la luminosidad exterior con una LDR y Arduino MKR WAN 1310 (LoRaWAN, TTN).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bor:#8E1B28; --bor2:#6C151E; --verde:#0F3D3A; --crema:#F5DABF; --oro:#FFC857;
+    --fondo:#0A1110; --panel:rgba(255,255,255,.06); --borde:rgba(255,255,255,.12);
+    --texto:#F4EFE8; --suave:#A9B3AF; --ok:#5BE3A1; --mal:#FF7A6E;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--fondo);color:var(--texto);font-family:"Bricolage Grotesque",system-ui,sans-serif;line-height:1.5;overflow-x:hidden}
+  .mono{font-family:"JetBrains Mono",monospace}
+
+  /* ---------- PORTADA A PANTALLA COMPLETA ---------- */
+  .hero{position:relative;height:100vh;min-height:560px;max-height:980px;overflow:hidden}
+  .hero svg.escena{position:absolute;inset:0;width:100%;height:100%}
+  .hero .velo{position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,17,16,0) 55%,var(--fondo) 100%);pointer-events:none}
+  .barra{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px clamp(16px,4vw,48px);z-index:3}
+  .marca{font-weight:800;letter-spacing:-.02em;font-size:clamp(16px,2vw,20px);color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.35)}
+  .marca span{color:var(--oro)}
+  .pill{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:rgba(10,17,16,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:14px;font-weight:600}
+  .pill .p{width:9px;height:9px;border-radius:50%;background:#999}
+  .pill.on .p{background:var(--ok);animation:latido 2s infinite}
+  .pill.off .p{background:var(--mal)}
+  @keyframes latido{0%{box-shadow:0 0 0 0 rgba(91,227,161,.6)}70%{box-shadow:0 0 0 10px rgba(91,227,161,0)}100%{box-shadow:0 0 0 0 rgba(91,227,161,0)}}
+
+  .centro{position:absolute;left:clamp(16px,6vw,80px);bottom:clamp(110px,18vh,180px);z-index:3;color:#fff;max-width:720px}
+  .etiqueta{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:15px;padding:6px 14px;border-radius:999px;background:var(--oro);color:#3A2600;margin-bottom:14px;box-shadow:0 6px 24px rgba(255,200,87,.35)}
+  .etiqueta.noche{background:#C9D3FF;color:#1B2350;box-shadow:0 6px 24px rgba(160,180,255,.3)}
+  .cifra{font-size:clamp(72px,16vw,190px);font-weight:800;letter-spacing:-.05em;line-height:.85;text-shadow:0 10px 40px rgba(0,0,0,.35)}
+  .cifra small{font-size:.22em;font-weight:600;letter-spacing:0;margin-left:10px;opacity:.9}
+  .frase{font-size:clamp(18px,2.6vw,28px);font-weight:600;margin-top:12px;text-shadow:0 2px 16px rgba(0,0,0,.4)}
+  .hora{font-size:15px;opacity:.85;margin-top:6px}
+  .bajar{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);z-index:3;color:#fff;opacity:.8;font-size:13px;text-align:center;text-decoration:none}
+  .bajar i{display:block;width:22px;height:34px;border:2px solid #fff;border-radius:12px;margin:6px auto 0;position:relative}
+  .bajar i::after{content:"";position:absolute;left:50%;top:6px;width:4px;height:7px;margin-left:-2px;background:#fff;border-radius:2px;animation:rueda 1.6s infinite}
+  @keyframes rueda{0%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(12px)}}
+
+  /* escena */
+  @media (prefers-reduced-motion: no-preference){
+    .rayos{animation:gira 40s linear infinite;transform-origin:0 0}
+    .halo{animation:pulso 4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+    .estrella{animation:brillo 3s ease-in-out infinite}
+    .nube{animation:deriva 70s linear infinite}
+    .nube.n2{animation-duration:95s;animation-delay:-40s}
+    .nube.n3{animation-duration:120s;animation-delay:-80s}
+    .fugaz{animation:fugaz 9s ease-in infinite}
+  }
+  @keyframes gira{to{transform:rotate(360deg)}}
+  @keyframes pulso{0%,100%{transform:scale(1);opacity:.5}50%{transform:scale(1.15);opacity:.25}}
+  @keyframes brillo{0%,100%{opacity:1}50%{opacity:.2}}
+  @keyframes deriva{from{transform:translateX(-320px)}to{transform:translateX(1320px)}}
+  @keyframes fugaz{0%,85%{opacity:0;transform:translate(0,0)}88%{opacity:1}100%{opacity:0;transform:translate(-260px,130px)}}
+  .tr{transition:opacity 1.4s ease, transform 1.8s ease}
+
+  /* ---------- CONTENIDO ---------- */
+  main{position:relative;z-index:2;max-width:1160px;margin:0 auto;padding:10px 16px 40px}
+  .rejilla{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:16px}
+  @media (max-width:900px){.rejilla{grid-template-columns:1fr 1fr}}
+  @media (max-width:560px){.rejilla{grid-template-columns:1fr}}
+  .vidrio{background:var(--panel);border:1px solid var(--borde);border-radius:22px;padding:20px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);position:relative;overflow:hidden}
+  .vidrio::before{content:"";position:absolute;inset:0;background:radial-gradient(400px 160px at 0% 0%,rgba(255,200,87,.10),transparent 70%);pointer-events:none}
+  .tit{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--suave);font-weight:600}
+  .grande{font-size:40px;font-weight:800;letter-spacing:-.03em;margin-top:2px}
+  .grande small{font-size:16px;font-weight:600;color:var(--suave);margin-left:4px}
+  .nota{font-size:13px;color:var(--suave)}
+  .alto2{grid-row:span 2}
+  @media (max-width:900px){.alto2{grid-row:auto;grid-column:span 2}}
+  @media (max-width:560px){.alto2{grid-column:auto}}
+
+  /* indicador circular */
+  .medidor{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:300px}
+  .medidor svg{width:min(290px,100%)}
+  .medidor .valor{font-size:46px;font-weight:800;letter-spacing:-.03em;fill:#fff}
+  .medidor .unidad{font-size:15px;fill:var(--suave);font-weight:600}
+  .escalas{display:flex;justify-content:space-between;width:min(290px,100%);font-size:12px;color:var(--suave);margin-top:-6px}
+
+  /* batería líquida */
+  .bat{display:flex;align-items:center;gap:16px;margin-top:10px}
+  .bat .caja{width:58px;height:96px;border:3px solid var(--crema);border-radius:10px;position:relative;overflow:hidden}
+  .bat .caja::before{content:"";position:absolute;top:-9px;left:17px;width:18px;height:6px;background:var(--crema);border-radius:3px 3px 0 0}
+  .bat .liquido{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(0deg,#2FBF7E,#7BEFB2);transition:height 1.2s ease}
+  .bat .liquido::after{content:"";position:absolute;left:-50%;top:-6px;width:200%;height:12px;background:radial-gradient(ellipse at center,rgba(255,255,255,.55) 0 30%,transparent 31%) 0 0/20px 12px repeat-x;animation:ola 2.5s linear infinite}
+  @keyframes ola{to{transform:translateX(20px)}}
+
+  /* señal */
+  .senal{display:flex;align-items:flex-end;gap:4px;height:28px;margin-top:10px}
+  .senal b{width:8px;border-radius:3px;background:rgba(255,255,255,.18)}
+  .senal b.act{background:var(--oro)}
+
+  /* estado */
+  .icono{width:64px;height:64px;margin-top:8px}
+
+  /* gráfica */
+  .seccion{margin-top:16px}
+  .cab{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}
+  h2{margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{font:inherit;font-size:14px;font-weight:600;padding:7px 14px;border-radius:999px;border:1px solid var(--borde);background:transparent;color:var(--texto);cursor:pointer;transition:all .2s}
+  .chip:hover{border-color:var(--oro)}
+  .chip.act{background:var(--oro);color:#3A2600;border-color:var(--oro)}
+  .grafica{position:relative;height:360px}
+  @media (max-width:600px){.grafica{height:290px}}
+
+  /* resumen */
+  .dias{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+  .dia{background:rgba(255,255,255,.04);border:1px solid var(--borde);border-radius:18px;padding:16px}
+  .dia h3{margin:0 0 10px;font-size:17px;font-weight:800}
+  .fila{display:flex;justify-content:space-between;font-size:14px;padding:4px 0;border-bottom:1px dashed rgba(255,255,255,.08)}
+  .fila:last-child{border-bottom:0}
+  .fila span:first-child{color:var(--suave)}
+  .barrita{height:6px;border-radius:3px;background:rgba(255,255,255,.1);margin-top:10px;overflow:hidden}
+  .barrita i{display:block;height:100%;background:linear-gradient(90deg,var(--bor),var(--oro))}
+
+  .aviso{display:none;margin:0 0 16px;padding:12px 16px;border-radius:14px;background:rgba(255,122,110,.15);border:1px solid rgba(255,122,110,.4);color:#FFD0CA;font-size:14px}
+  footer{text-align:center;color:var(--suave);font-size:13px;padding:30px 16px 40px}
+  footer strong{color:var(--crema)}
+</style>
+</head>
+<body>
+
+<!-- ================= PORTADA ================= -->
+<section class="hero">
+  <svg class="escena" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Escena que representa la luminosidad actual">
+    <defs>
+      <linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1">
+        <stop id="cA" offset="0%" stop-color="#070B1F"/><stop id="cB" offset="100%" stop-color="#1B2350"/>
+      </linearGradient>
+      <radialGradient id="solG"><stop offset="0%" stop-color="#FFF8D6"/><stop offset="55%" stop-color="#FFD25A"/><stop offset="100%" stop-color="#FF9F2E"/></radialGradient>
+      <radialGradient id="resplandor"><stop offset="0%" stop-color="#FFE7A3" stop-opacity=".9"/><stop offset="100%" stop-color="#FFE7A3" stop-opacity="0"/></radialGradient>
+      <linearGradient id="fugazG" x1="0" x2="1"><stop offset="0%" stop-color="#fff" stop-opacity="0"/><stop offset="100%" stop-color="#fff"/></linearGradient>
+      <mask id="lunaM"><rect width="1000" height="600" fill="#fff"/><circle cx="742" cy="128" r="34" fill="#000"/></mask>
+    </defs>
+    <rect width="1000" height="600" fill="url(#cielo)"/>
+    <g id="estrellas" class="tr"></g>
+    <g id="fugaces" class="tr"><line class="fugaz" x1="820" y1="60" x2="900" y2="20" stroke="url(#fugazG)" stroke-width="2"/></g>
+    <g id="luna" class="tr"><circle cx="725" cy="140" r="70" fill="#C9D3FF" opacity=".12"/><circle cx="725" cy="140" r="38" fill="#F3EED8" mask="url(#lunaM)"/></g>
+    <g id="sol" class="tr">
+      <circle r="190" fill="url(#resplandor)" opacity=".6"/>
+      <g class="rayos" stroke="#FFE08A" stroke-width="5" stroke-linecap="round" opacity=".55">
+        <line x1="0" y1="-78" x2="0" y2="-110"/><line x1="0" y1="78" x2="0" y2="110"/><line x1="-78" y1="0" x2="-110" y2="0"/><line x1="78" y1="0" x2="110" y2="0"/>
+        <line x1="55" y1="55" x2="78" y2="78"/><line x1="-55" y1="-55" x2="-78" y2="-78"/><line x1="55" y1="-55" x2="78" y2="-78"/><line x1="-55" y1="55" x2="-78" y2="78"/>
+      </g>
+      <circle class="halo" r="72" fill="#FFE59A" opacity=".5"/>
+      <circle r="52" fill="url(#solG)"/>
+    </g>
+    <g id="nubes" class="tr">
+      <g class="nube"><g transform="translate(0,120)" fill="#fff" opacity=".95"><ellipse cx="80" cy="40" rx="80" ry="30"/><ellipse cx="135" cy="22" rx="55" ry="36"/><ellipse cx="190" cy="44" rx="70" ry="24"/></g></g>
+      <g class="nube n2"><g transform="translate(0,210)" fill="#fff" opacity=".8"><ellipse cx="60" cy="26" rx="62" ry="20"/><ellipse cx="105" cy="12" rx="44" ry="26"/><ellipse cx="150" cy="28" rx="54" ry="18"/></g></g>
+      <g class="nube n3"><g transform="translate(0,70)" fill="#fff" opacity=".7"><ellipse cx="50" cy="24" rx="54" ry="16"/><ellipse cx="90" cy="12" rx="38" ry="22"/></g></g>
+    </g>
+    <path id="m0" d="M0 400 L120 320 L210 370 L330 270 L450 360 L560 300 L690 380 L800 310 L1000 390 V600 H0Z" fill="#3E5C6E" opacity=".55"/>
+    <path id="m1" d="M0 440 Q180 360 380 420 T760 400 T1000 410 V600 H0Z" fill="#2E6B4F"/>
+    <path id="m2" d="M0 500 Q260 430 520 480 T1000 470 V600 H0Z" fill="#1F523C"/>
+    <g transform="translate(700,402)">
+      <rect x="0" y="34" width="96" height="66" fill="#E9D8C2"/>
+      <path d="M-10 38 L48 -6 L106 38Z" fill="#8E1B28"/>
+      <rect x="62" y="0" width="12" height="24" fill="#5A3A2A"/>
+      <rect id="ventana" x="14" y="52" width="24" height="22" fill="#3A4A5A"/>
+      <circle id="luzVentana" cx="26" cy="63" r="40" fill="#FFD36B" opacity="0"/>
+      <rect x="56" y="62" width="22" height="38" fill="#5A3A2A"/>
+    </g>
+    <rect id="oscuro" width="1000" height="600" fill="#030612" opacity="0" class="tr" pointer-events="none"/>
+  </svg>
+  <div class="velo"></div>
+  <div class="barra">
+    <div class="marca">Luz exterior <span>·</span> Pamplona</div>
+    <div id="conexion" class="pill"><span class="p"></span><span id="conexionTxt">Cargando…</span></div>
+  </div>
+  <div class="centro">
+    <div id="etiqueta" class="etiqueta">—</div>
+    <div class="cifra"><span id="cifra">0</span><small>lux</small></div>
+    <div class="frase" id="frase">Esperando datos…</div>
+    <div class="hora" id="horaHero">—</div>
+  </div>
+  <a class="bajar" href="#datos">Ver datos<i></i></a>
+</section>
+
+<!-- ================= DATOS ================= -->
+<main id="datos">
+  <div id="aviso" class="aviso"></div>
+
+  <div class="rejilla">
+    <!-- medidor -->
+    <div class="vidrio alto2">
+      <div class="tit">Luminosidad actual</div>
+      <div class="medidor">
+        <svg viewBox="0 0 300 200">
+          <defs><linearGradient id="arcoG" x1="0" x2="1"><stop offset="0%" stop-color="#3B4A9A"/><stop offset="45%" stop-color="#C46A5A"/><stop offset="100%" stop-color="#FFC857"/></linearGradient></defs>
+          <path d="M30 170 A120 120 0 0 1 270 170" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="20" stroke-linecap="round"/>
+          <path id="arco" d="M30 170 A120 120 0 0 1 270 170" fill="none" stroke="url(#arcoG)" stroke-width="20" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" style="transition:stroke-dasharray 1.4s ease"/>
+          <circle id="punta" cx="30" cy="170" r="9" fill="#fff" stroke="#0A1110" stroke-width="3" style="transition:cx 1.4s ease, cy 1.4s ease"/>
+          <text id="medValor" class="valor" x="150" y="150" text-anchor="middle">—</text>
+          <text class="unidad" x="150" y="176" text-anchor="middle">lux</text>
+          <text x="30" y="198" text-anchor="middle" style="font-size:12px;fill:#A9B3AF">1</text>
+          <text x="270" y="198" text-anchor="middle" style="font-size:12px;fill:#A9B3AF">50.000</text>
+        </svg>
+        <div class="nota" id="medDesc" style="margin-top:6px">—</div><div class="nota" style="font-size:12px;opacity:.75">Escala logarítmica</div>
+      </div>
+    </div>
+    <!-- estado -->
+    <div class="vidrio">
+      <div class="tit">Estado</div>
+      <svg id="iconoEstado" class="icono" viewBox="0 0 64 64"></svg>
+      <div class="grande" id="estado" style="font-size:30px">—</div>
+      <div class="nota">Día &gt; 50 lux · noche &lt; 20 lux</div>
+    </div>
+    <!-- batería -->
+    <div class="vidrio">
+      <div class="tit">Batería</div>
+      <div class="bat">
+        <div class="caja"><div class="liquido" id="liquido" style="height:0%"></div></div>
+        <div><div class="grande"><span id="bat">—</span><small>V</small></div><div class="nota" id="batP">—</div></div>
+      </div>
+    </div>
+    <!-- último dato -->
+    <div class="vidrio">
+      <div class="tit">Último dato</div>
+      <div class="grande mono" id="ultHora" style="font-size:34px">—</div>
+      <div class="nota" id="ultNota">—</div>
+    </div>
+    <!-- señal -->
+    <div class="vidrio">
+      <div class="tit">Señal LoRa</div>
+      <div class="senal" id="senal"><b style="height:25%"></b><b style="height:50%"></b><b style="height:75%"></b><b style="height:100%"></b></div>
+      <div class="nota" id="senalTxt" style="margin-top:6px">—</div>
+    </div>
+  </div>
+
+  <div class="vidrio seccion">
+    <div class="cab"><h2>Evolución del día</h2><div class="chips" id="chips"></div></div>
+    <div class="grafica"><canvas id="grafica"></canvas></div>
+    <div class="nota" style="margin-top:8px">Luminosidad en escala logarítmica y tensión de la batería. Los puntos dorados y verdes marcan el amanecer y el anochecer detectados.</div>
+  </div>
+
+  <div class="seccion">
+    <div class="cab"><h2>Resumen por día</h2></div>
+    <div class="dias" id="dias"></div>
+    <div class="nota" style="margin-top:10px">Tasa de recepción: paquetes recibidos frente a enviados (deducidos del contador f_cnt). Tiempo de aire: límite del 0,48 % del día (415 s) y 30 s de la política de uso justo de TTN.</div>
+  </div>
+</main>
+
+<footer><strong>Proyecto IoT</strong> · Sistemas electrónicos e instrumentación · UPNA<br>Grupo 5: Miguel Lerga, Daniel Múgica y Hegoi Legarra · LDR NORPS-12 · Arduino MKR WAN 1310 · LoRaWAN (TTN)<br>Datos actualizados automáticamente cada 5 minutos.</footer>
+
+<script>
+// ======================= CONFIGURACIÓN =======================
+const API_URL = "https://script.google.com/macros/s/AKfycbyJM-62bi0e3-rvlh2v1O4phcnMUfs6E-6KtT5MZ8IDIj-rrQQH8nObo4vLpS2g2XXr/exec";
+const PERIODO_MIN = 5;
+const MIN_SIN_DATOS = 3 * PERIODO_MIN;
+const DEMO = new URLSearchParams(location.search).has("demo");
+
+// ======================= UTILIDADES =======================
+const $ = id => document.getElementById(id);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const fmt = (x, d = 0) => Number(x).toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
+const normLux = l => clamp(Math.log10(Math.max(l, 1)) / Math.log10(50000), 0, 1);
+function mezcla(c1, c2, f) {
+  const a = c1.replace("#", "").match(/\w\w/g).map(h => parseInt(h, 16)), b = c2.replace("#", "").match(/\w\w/g).map(h => parseInt(h, 16));
+  return "#" + a.map((v, i) => Math.round(v + (b[i] - v) * f).toString(16).padStart(2, "0")).join("");
+}
+function escala(stops, f) {
+  for (let i = 1; i < stops.length; i++) if (f <= stops[i][0]) {
+    const [p0, c0] = stops[i - 1], [p1, c1] = stops[i];
+    return mezcla(c0, c1, (f - p0) / (p1 - p0));
+  }
+  return stops[stops.length - 1][1];
+}
+function porcentajeBateria(v) {
+  const t = [[3.30, 0], [3.60, 10], [3.70, 35], [3.80, 60], [3.90, 75], [4.00, 85], [4.10, 95], [4.20, 100]];
+  if (v <= t[0][0]) return 0;
+  for (let i = 1; i < t.length; i++) if (v <= t[i][0]) {
+    const [v0, p0] = t[i - 1], [v1, p1] = t[i];
+    return Math.round(p0 + (p1 - p0) * (v - v0) / (v1 - v0));
+  }
+  return 100;
+}
+function descripcionLuz(l) {
+  if (l < 1) return "Noche cerrada";
+  if (l < 20) return "Noche o crepúsculo";
+  if (l < 100) return "Amanecer o atardecer";
+  if (l < 1000) return "Día muy nublado";
+  if (l < 10000) return "Día nublado";
+  if (l < 25000) return "Día despejado";
+  return "Sol directo";
+}
+function fechaLarga(dia) {
+  const [y, m, d] = dia.split("-").map(Number);
+  const t = new Date(y, m - 1, d).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+function fechaCorta(dia) {
+  const [y, m, d] = dia.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("es-ES", { weekday: "short", day: "numeric" });
+}
+const horaDecimal = h => { const [a, b] = h.split(":").map(Number); return a + b / 60; };
+
+// contador animado
+let cifraActual = 0;
+function contar(destino) {
+  const ini = cifraActual, t0 = performance.now(), dur = 1400;
+  function paso(t) {
+    const k = clamp((t - t0) / dur, 0, 1), e = 1 - Math.pow(1 - k, 3);
+    $("cifra").textContent = fmt(ini + (destino - ini) * e);
+    if (k < 1) requestAnimationFrame(paso); else cifraActual = destino;
+  }
+  requestAnimationFrame(paso);
+}
+
+// ======================= ESCENA =======================
+(function estrellas() {
+  const g = $("estrellas");
+  for (let i = 0; i < 120; i++) {
+    const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    c.setAttribute("cx", Math.random() * 1000); c.setAttribute("cy", Math.random() * 380);
+    c.setAttribute("r", Math.random() * 1.6 + 0.4); c.setAttribute("fill", "#fff");
+    c.setAttribute("class", "estrella"); c.style.animationDelay = (Math.random() * 3).toFixed(2) + "s";
+    g.appendChild(c);
+  }
+})();
+function escena(lux) {
+  const f = normLux(lux), noche = clamp((0.38 - f) / 0.22, 0, 1);
+  $("cA").setAttribute("stop-color", escala([[0, "#050818"], [0.28, "#1B2350"], [0.42, "#B85A52"], [0.6, "#3F8FD6"], [1, "#2F7FD0"]], f));
+  $("cB").setAttribute("stop-color", escala([[0, "#121A3A"], [0.28, "#4A3A70"], [0.42, "#F6A55A"], [0.6, "#A6D6F2"], [1, "#CBEBFA"]], f));
+  $("estrellas").style.opacity = noche; $("luna").style.opacity = noche; $("fugaces").style.opacity = noche;
+  $("sol").setAttribute("transform", `translate(${170 + f * 360},${560 - f * 420})`);
+  $("sol").style.opacity = clamp((f - 0.2) / 0.2, 0, 1);
+  let nub = 0;
+  if (lux >= 20 && lux < 1000) nub = 1; else if (lux < 10000 && lux >= 1000) nub = .6; else if (lux < 25000 && lux >= 10000) nub = .25;
+  $("nubes").style.opacity = nub;
+  $("oscuro").setAttribute("opacity", (noche * .4).toFixed(2));
+  $("ventana").setAttribute("fill", noche > .4 ? "#FFD36B" : "#3A4A5A");
+  $("luzVentana").setAttribute("opacity", noche > .4 ? .25 : 0);
+  $("m0").setAttribute("fill", mezcla("#3E5C6E", "#1A2235", noche));
+  $("m1").setAttribute("fill", mezcla("#2E6B4F", "#122822", noche));
+  $("m2").setAttribute("fill", mezcla("#1F523C", "#0B1D17", noche));
+}
+
+// ======================= WIDGETS =======================
+function medidor(lux) {
+  const f = normLux(lux);
+  $("arco").setAttribute("stroke-dasharray", `${(f * 100).toFixed(1)} 100`);
+  const ang = Math.PI * (1 - f);
+  $("punta").setAttribute("cx", (150 + 120 * Math.cos(ang)).toFixed(1));
+  $("punta").setAttribute("cy", (170 - 120 * Math.sin(ang)).toFixed(1));
+  $("medValor").textContent = fmt(lux);
+  $("medDesc").textContent = descripcionLuz(lux);
+}
+function iconoEstado(dia) {
+  $("iconoEstado").innerHTML = dia
+    ? '<circle cx="32" cy="32" r="13" fill="#FFC857"/><g stroke="#FFC857" stroke-width="4" stroke-linecap="round"><line x1="32" y1="5" x2="32" y2="12"/><line x1="32" y1="52" x2="32" y2="59"/><line x1="5" y1="32" x2="12" y2="32"/><line x1="52" y1="32" x2="59" y2="32"/><line x1="13" y1="13" x2="18" y2="18"/><line x1="46" y1="46" x2="51" y2="51"/><line x1="51" y1="13" x2="46" y2="18"/><line x1="13" y1="51" x2="18" y2="46"/></g>'
+    : '<path d="M40 8 A24 24 0 1 0 56 44 A19 19 0 1 1 40 8Z" fill="#C9D3FF"/><circle cx="14" cy="14" r="2" fill="#fff"/><circle cx="52" cy="20" r="1.5" fill="#fff"/>';
+}
+function senal(rssi, snr) {
+  const n = rssi >= -80 ? 4 : rssi >= -95 ? 3 : rssi >= -110 ? 2 : 1;
+  [...$("senal").children].forEach((b, i) => b.classList.toggle("act", i < n));
+  $("senalTxt").textContent = `RSSI ${rssi} dBm · SNR ${fmt(snr, 1)} dB · ${["", "débil", "aceptable", "buena", "excelente"][n]}`;
+}
+
+// ======================= GRÁFICA =======================
+let grafica = null;
+function dibujar(datos) {
+  const ctx = $("grafica").getContext("2d");
+  const g = ctx.createLinearGradient(0, 0, 0, 360);
+  g.addColorStop(0, "rgba(255,200,87,.45)"); g.addColorStop(.6, "rgba(142,27,40,.18)"); g.addColorStop(1, "rgba(142,27,40,0)");
+  const cfg = {
+    type: "line",
+    data: { datasets: [
+      { label: "Luminosidad (lux)", data: datos.map(d => ({ x: horaDecimal(d.hora), y: Math.max(d.lux, 1) })), yAxisID: "y",
+        borderColor: "#FFC857", backgroundColor: g, fill: true, borderWidth: 2.5, tension: .3,
+        pointRadius: datos.map(d => d.evento ? 7 : 0), pointBackgroundColor: datos.map(d => d.evento === "AMANECER" ? "#FFC857" : "#5BE3A1"),
+        pointBorderColor: "#0A1110", pointBorderWidth: 2 },
+      { label: "Batería (V)", data: datos.map(d => ({ x: horaDecimal(d.hora), y: d.vbat })), yAxisID: "y1",
+        borderColor: "#5BE3A1", borderDash: [6, 5], borderWidth: 1.5, pointRadius: 0, tension: .2 }
+    ]},
+    options: {
+      responsive: true, maintainAspectRatio: false, parsing: false, animation: { duration: 900, easing: "easeOutCubic" },
+      interaction: { mode: "nearest", axis: "x", intersect: false },
+      scales: {
+        x: { type: "linear", min: 0, max: 24, ticks: { stepSize: 3, color: "#A9B3AF", callback: v => String(v).padStart(2, "0") + ":00" }, grid: { color: "rgba(255,255,255,.06)" } },
+        y: { type: "logarithmic", min: 1, max: 100000, ticks: { color: "#A9B3AF", callback: v => [1, 10, 100, 1000, 10000, 100000].includes(v) ? fmt(v) : "" }, grid: { color: "rgba(255,255,255,.06)" },
+             title: { display: true, text: "lux", color: "#A9B3AF" } },
+        y1: { position: "right", min: 3.0, max: 4.4, ticks: { color: "#A9B3AF", callback: v => v.toFixed(1) + " V" }, grid: { drawOnChartArea: false } }
+      },
+      plugins: {
+        legend: { labels: { color: "#F4EFE8", boxWidth: 18, boxHeight: 3 } },
+        tooltip: { backgroundColor: "rgba(10,17,16,.92)", borderColor: "rgba(255,255,255,.15)", borderWidth: 1, padding: 10, callbacks: {
+          title: it => { const d = datos[it[0].dataIndex]; return d.hora + (d.evento ? " · " + d.evento : ""); },
+          label: it => it.dataset.yAxisID === "y" ? " " + fmt(datos[it.dataIndex].lux) + " lux" : " " + fmt(it.parsed.y, 2) + " V" } }
+      }
+    }
+  };
+  if (grafica) grafica.destroy();
+  grafica = new Chart(ctx, cfg);
+}
+
+// ======================= PINTAR =======================
+let diaSel = null;
+function pintar(r) {
+  const u = r.ultimo;
+  if (!u) { $("conexionTxt").textContent = "Sin datos todavía"; return; }
+  const dia = u.estado === 1;
+  escena(u.lux); contar(u.lux); medidor(u.lux); iconoEstado(dia); senal(u.rssi, u.snr);
+  $("etiqueta").className = "etiqueta" + (dia ? "" : " noche");
+  $("etiqueta").textContent = dia ? "☀  Es de día" : "☾  Es de noche";
+  $("frase").textContent = descripcionLuz(u.lux);
+  const fecha = new Date(u.t), min = Math.round((Date.now() - u.t) / 60000);
+  const hh = fecha.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  $("horaHero").textContent = `Medido a las ${hh} · hace ${min} min`;
+  $("estado").textContent = dia ? "Día (1)" : "Noche (0)";
+  $("bat").textContent = fmt(u.vbat, 2);
+  const p = porcentajeBateria(u.vbat);
+  $("liquido").style.height = p + "%";
+  $("batP").textContent = `≈ ${p} % de carga (estimado)`;
+  $("ultHora").textContent = hh;
+  $("ultNota").textContent = fecha.toLocaleDateString("es-ES", { day: "numeric", month: "long" }) + ` · hace ${min} min`;
+  const on = min <= MIN_SIN_DATOS;
+  $("conexion").className = "pill " + (on ? "on" : "off");
+  $("conexionTxt").textContent = on ? "En línea" : `Sin datos hace ${min} min`;
+
+  diaSel = r.dia;
+  $("chips").innerHTML = r.resumen.map(d => `<button class="chip${d.dia === r.dia ? " act" : ""}" data-dia="${d.dia}">${fechaCorta(d.dia)}</button>`).join("");
+  dibujar(r.datos);
+
+  $("dias").innerHTML = r.resumen.slice().reverse().map(d => {
+    const env = d.recibidos + d.perdidos, tasa = env ? 100 * d.recibidos / env : 0, pct = 100 * d.airtime / 86400;
+    return `<div class="dia"><h3>${fechaLarga(d.dia)}</h3>
+      <div class="fila"><span>Amanecer</span><span class="mono">${d.amanecer || "—"}</span></div>
+      <div class="fila"><span>Anochecer</span><span class="mono">${d.anochecer || "—"}</span></div>
+      <div class="fila"><span>Luz máxima</span><span>${fmt(d.luxMax)} lux</span></div>
+      <div class="fila"><span>Paquetes recibidos</span><span>${d.recibidos}</span></div>
+      <div class="fila"><span>Tiempo de aire</span><span>${fmt(d.airtime, 1)} s (${fmt(pct, 3)} %)</span></div>
+      <div class="fila"><span>Tasa de recepción</span><span><strong>${fmt(tasa, 1)} %</strong></span></div>
+      <div class="barrita"><i style="width:${tasa.toFixed(1)}%"></i></div></div>`;
+  }).join("");
+}
+
+// ======================= DATOS =======================
+async function cargar(dia) {
+  try {
+    const r = DEMO ? datosDemo(dia) : await (await fetch(API_URL + (dia ? "?dia=" + dia : ""), { cache: "no-store" })).json();
+    $("aviso").style.display = "none";
+    pintar(r);
+  } catch (e) {
+    $("aviso").style.display = "block";
+    $("aviso").textContent = "No se han podido cargar los datos (" + e.message + "). Se reintentará en un minuto.";
+    $("conexion").className = "pill off"; $("conexionTxt").textContent = "Sin conexión con la hoja";
+  }
+}
+$("chips").addEventListener("click", e => { const b = e.target.closest(".chip"); if (b) cargar(b.dataset.dia); });
+cargar();
+setInterval(() => cargar(diaSel || undefined), 60000);
+
+// ======================= MODO DEMO (?demo) =======================
+function datosDemo(diaPedido) {
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  const dias = [2, 1, 0].map(k => new Date(hoy.getTime() - k * 86400000));
+  const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const resumen = [], porDia = {};
+  dias.forEach((d0, k) => {
+    const filas = [], ahora = Date.now();
+    for (let m = 0; m < 1440; m += 5) {
+      const t = d0.getTime() + m * 60000; if (t > ahora) break;
+      const h = m / 60, sol = Math.sin(Math.PI * (h - 8.4) / (17.9 - 8.4)), nub = k === 1 ? .15 : .6;
+      let lux = sol > 0 ? 40000 * Math.pow(sol, 1.6) * nub + 30 : Math.max(0, 25 + 400 * sol);
+      lux = Math.round(lux * (.9 + .2 * Math.random()));
+      filas.push({ t, hora: String(Math.floor(h)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"), lux, estado: 0,
+        vbat: +(4.05 - .04 * k - .00002 * m).toFixed(2), rssi: -70 - Math.round(Math.random() * 8), snr: 8.5, evento: "" });
+    }
+    let dia = false;
+    filas.forEach(f => { if (!dia && f.lux > 50) { dia = true; f.evento = "AMANECER"; } else if (dia && f.lux < 20) { dia = false; f.evento = "ANOCHECER"; } f.estado = dia ? 1 : 0; });
+    const r = { dia: iso(d0), recibidos: filas.length - 2, perdidos: 2, airtime: (filas.length - 2) * .061696, luxMax: Math.max(...filas.map(f => f.lux)),
+      amanecer: (filas.find(f => f.evento === "AMANECER") || {}).hora || "", anochecer: (filas.find(f => f.evento === "ANOCHECER") || {}).hora || "" };
+    resumen.push(r); porDia[r.dia] = filas;
+  });
+  const dia = diaPedido && porDia[diaPedido] ? diaPedido : resumen[resumen.length - 1].dia;
+  const ult = porDia[resumen[resumen.length - 1].dia];
+  return { ultimo: ult[ult.length - 1], resumen, dia, datos: porDia[dia] };
+}
+</script>
+</body>
+</html>
